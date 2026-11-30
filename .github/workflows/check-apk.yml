@@ -39,6 +39,11 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd test-phone -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back emulated >/tmp/manul-emulator.log 2>&1 &
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" | grep -qx 1; do sleep 3; done'
+      - name: Скачать релизы и проверить SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           for attempt in {1..70}; do
             tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
             if [[ -n "$tag" && ( -z "$EXPECTED" || "$tag" == "v$EXPECTED" ) ]]; then break; fi
