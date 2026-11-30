@@ -2,6 +2,9 @@
 import os
 import re
 import subprocess
+import struct
+import tempfile
+import zlib
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -59,6 +62,33 @@ def launch():
     adb("shell", "am", "start", "-W", "-n", PACKAGE+"/.MainActivity")
 
 
+def import_sample():
+    # Build a small PNG locally so the picker test has a deterministic original.
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    pixels = b"".join(b"\x00" + bytes(range(64)) for _ in range(48))
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 48, 8, 0, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+    path = "/sdcard/Download/manul-qa.png"
+    with tempfile.NamedTemporaryFile() as temp:
+        temp.write(png)
+        temp.flush()
+        adb("push", temp.name, path)
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+        "-d", "file://" + path)
+    for expected in ("Добавлено: 1 · Дубликатов: 0 · Ошибок: 0", "Добавлено: 0 · Дубликатов: 1 · Ошибок: 0"):
+        element("Импорт фото", tap=True)
+        try:
+            element(("manul-qa.png", "manul-qa"), tap=True, timeout=12)
+        except RuntimeError:
+            element(("Show roots", "Open navigation drawer", "Показать корневые папки"), tap=True)
+            element(("Downloads", "Загрузки"), tap=True)
+            element(("manul-qa.png", "manul-qa"), tap=True)
+        element(expected)
+        element("Снимки · 1")
+
+
 def main():
     old_apk, expected = sys.argv[1:]
     print(adb("install", "-g", old_apk), flush=True)
@@ -96,6 +126,11 @@ def main():
     element("Импорт фото")
     element("Снимки · 0")
     print("Legacy project reopened in the new version", flush=True)
+    import_sample()
+    element("Открыть камеру", tap=True)
+    element("Автосъёмка", tap=True)
+    element("Автосъёмка", tap=True)
+    print("Import, repeat filtering and automatic capture controls verified", flush=True)
 
 
 if __name__ == "__main__":

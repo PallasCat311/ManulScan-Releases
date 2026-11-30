@@ -45,6 +45,7 @@ jobs:
             sleep 8
           done
           [[ -n "$tag" && ( -z "$EXPECTED" || "$tag" == "v$EXPECTED" ) ]]
+          echo "EXPECTED=${tag#v}" >> "$GITHUB_ENV"
           gh release download "$tag" --pattern '*.apk' --pattern SHA256SUMS.txt --dir current
           (cd current && sha256sum -c SHA256SUMS.txt)
           if [[ -n "$FROM" ]]; then
