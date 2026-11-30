@@ -61,6 +61,7 @@ jobs:
       - name: Проверить приложение
         run: |
           if [[ -n "$FROM" ]]; then
+            curl -sS -A 'PallasScan/0.1.0' -D - -o /dev/null "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" | grep -Ei '^(HTTP/|x-ratelimit-remaining:|x-ratelimit-reset:)' || true
             python3 .github/qa/upgrade.py previous/*.apk "$EXPECTED"
           else
             python3 .github/qa/phone-smoke.py current/*.apk

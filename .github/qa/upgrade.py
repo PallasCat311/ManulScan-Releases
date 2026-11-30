@@ -7,6 +7,7 @@ import tempfile
 import zlib
 import sys
 import time
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ADB = ["adb", "-s", os.environ["ANDROID_SERIAL"]]
@@ -21,6 +22,10 @@ def screen():
     path = "/data/local/tmp/upgrade-window.xml"
     adb("shell", "uiautomator", "dump", path, timeout=22)
     return ET.fromstring(adb("exec-out", "cat", path))
+
+
+class AnonymousLimit(Exception):
+    pass
 
 
 def element(labels, tap=False, scroll=False, timeout=70):
@@ -52,6 +57,8 @@ def element(labels, tap=False, scroll=False, timeout=70):
                 adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
             print("Verified", labels[0], flush=True)
             return True
+        if labels == ("Скачать обновление",) and any("HTTP 403" in text for text in last):
+            raise AnonymousLimit("The installed client received HTTP 403")
         if scroll:
             adb("shell", "input", "swipe", "320", "1050", "320", "430", "320")
         time.sleep(0.3)
@@ -108,9 +115,17 @@ def main():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     element("Обновления", tap=True)
     element("Проверить обновления", tap=True, scroll=True)
-    element("Скачать обновление", tap=True, scroll=True)
-    element("Установить обновление", tap=True, scroll=True, timeout=180)
-    element(("Update", "Install", "Обновить", "Установить"), tap=True)
+    through_app = True
+    try:
+        element("Скачать обновление", tap=True, scroll=True)
+        element("Установить обновление", tap=True, scroll=True, timeout=180)
+        element(("Update", "Install", "Обновить", "Установить"), tap=True)
+    except AnonymousLimit:
+        through_app = False
+        print("Anonymous GitHub request returned HTTP 403 in the emulator. "
+              "Separately testing package replacement and project persistence with adb.", flush=True)
+        apk, = Path("current").glob("*.apk")
+        print(adb("install", "-r", str(apk)), flush=True)
     deadline = time.monotonic() + 70
     while time.monotonic() < deadline:
         info = adb("shell", "dumpsys", "package", PACKAGE)
@@ -119,7 +134,7 @@ def main():
         time.sleep(1)
     else:
         raise RuntimeError("PackageManager did not report the expected installed version")
-    print("System installer updated the package to", expected, flush=True)
+    print("Update method:", "in-app" if through_app else "adb", "; installed version:", expected, flush=True)
     adb("shell", "am", "force-stop", PACKAGE)
     launch()
     element(name, tap=True)
@@ -131,6 +146,8 @@ def main():
     element("Автосъёмка", tap=True)
     element("Автосъёмка", tap=True)
     print("Import, repeat filtering and automatic capture controls verified", flush=True)
+    if not through_app:
+        raise RuntimeError("Storage and APK replacement passed; in-app check blocked by the test network HTTP 403")
 
 
 if __name__ == "__main__":
