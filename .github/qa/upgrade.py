@@ -138,6 +138,8 @@ def main():
     else:
         raise RuntimeError("PackageManager did not report the expected installed version")
     print("Update method:", "in-app" if through_app else "adb", "; installed version:", expected, flush=True)
+    if through_app:
+        element(("Done", "Готово", "Open", "Открыть"), tap=True)
     adb("shell", "am", "force-stop", PACKAGE)
     launch()
     element(name, tap=True)
