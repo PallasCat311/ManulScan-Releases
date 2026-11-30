@@ -28,7 +28,7 @@ class AnonymousLimit(Exception):
     pass
 
 
-def element(labels, tap=False, scroll=False, timeout=70):
+def element(labels, tap=False, scroll=False, timeout=70, file_row=False):
     if isinstance(labels, str):
         labels = (labels,)
     last = []
@@ -43,7 +43,10 @@ def element(labels, tap=False, scroll=False, timeout=70):
         for node in root.iter("node"):
             fields = [node.get(k, "") for k in ("text", "content-desc", "resource-id", "class")]
             last.extend(x for x in fields[:2] if x)
-            if not any(s.casefold() == label.casefold() for s in fields for label in labels):
+            matched = any(s.casefold() == label.casefold() for s in fields for label in labels)
+            if file_row:
+                matched = matched or any(fields[1].casefold().startswith(label.casefold() + ",") for label in labels)
+            if not matched:
                 continue
             if tap:
                 target = node
@@ -87,11 +90,11 @@ def import_sample():
     for expected in ("Добавлено: 1 · Дубликатов: 0 · Ошибок: 0", "Добавлено: 0 · Дубликатов: 1 · Ошибок: 0"):
         element("Импорт фото", tap=True)
         try:
-            element(("manul-qa.png", "manul-qa"), tap=True, timeout=12)
+            element(("manul-qa.png", "manul-qa"), tap=True, file_row=True, timeout=12)
         except RuntimeError:
             element(("Show roots", "Open navigation drawer", "Показать корневые папки"), tap=True)
             element(("Downloads", "Загрузки"), tap=True)
-            element(("manul-qa.png", "manul-qa"), tap=True)
+            element(("manul-qa.png", "manul-qa"), tap=True, file_row=True)
         element(expected)
         element("Снимки · 1")
 
