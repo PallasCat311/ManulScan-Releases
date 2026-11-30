@@ -1,6 +1,9 @@
 """Upgrade a project, start an ARCore session and verify a status produced by live frames."""
 import os
 import sys
+import random
+import struct
+import zlib
 from pathlib import Path
 
 from upgrade import adb, element, launch
@@ -34,7 +37,18 @@ adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
 adb("shell", "wm", "dismiss-keyguard")
 element("Закрепить центр")
 macro_dir = Path(os.environ["ANDROID_HOME"]) / "emulator/resources/macros"
-for name in ("Track_vertical_plane", "Track_horizontal_plane"):
+# Give the virtual room distinct landmarks in both the wall and tabletop views.
+rng = random.Random(37)
+tiles = [[rng.randrange(10, 245) for _ in range(64)] for _ in range(64)]
+raw = b"".join(b"\0" + bytes(tiles[y // 8][x // 8] for x in range(512)) for y in range(512))
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+poster = Path("ar-wall.png").resolve()
+poster.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 512, 512, 8, 0, 0, 0, 0))
+                   + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+for surface in ("wall", "table"):
+    print(adb("emu", "virtualscene-image", surface, str(poster)), flush=True)
+for name in ("Walk_to_image_room", "Track_vertical_plane", "Track_horizontal_plane"):
     trace = adb("emu", "automation", "play", str(macro_dir / name))
     print("Emulator motion:", name, trace.strip(), flush=True)
     try:
