@@ -51,12 +51,16 @@ jobs:
           adb start-server
           window=(-no-window)
           if [[ "$AR_CAMERA" == true ]]; then
+            sudo apt-get -qq update
+            sudo apt-get install -y --no-install-recommends libpulse0 libxcb-cursor0 libxcb-xinerama0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 xvfb
             export DISPLAY=:92
             Xvfb "$DISPLAY" -screen 0 1280x1024x24 >/tmp/manul-x11.log 2>&1 &
-            window=(-no-snapshot-load -scale 0.3)
+            for attempt in {1..30}; do [[ -S /tmp/.X11-unix/X92 ]] && break; sleep .2; done
+            window=(-no-snapshot-load)
           fi
           "$ANDROID_HOME/emulator/emulator" -avd test-phone -port 5554 "${window[@]}" -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back "$back" >/tmp/manul-emulator.log 2>&1 &
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          export EMULATOR_RUN_PID=$!
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" | grep -qx 1; do kill -0 "$EMULATOR_RUN_PID" || exit 1; sleep 3; done'
       - name: Скачать релизы и проверить SHA-256
         env:
           GH_TOKEN: ${{ github.token }}

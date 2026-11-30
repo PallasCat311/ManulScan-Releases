@@ -32,10 +32,6 @@ element(("Ищем ориентиры. Медленно перемещайте �
          "Добавьте света и плавно переместите телефон",
          "Двигайте телефон медленнее"), timeout=90)
 print("ARCore delivered camera frames after package upgrade", flush=True)
-adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
-adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
-adb("shell", "wm", "dismiss-keyguard")
-element("Закрепить центр")
 macro_dir = Path(os.environ["ANDROID_HOME"]) / "emulator/resources/macros"
 # Give the virtual room distinct landmarks in both the wall and tabletop views.
 rng = random.Random(37)
@@ -59,6 +55,9 @@ for name in ("Walk_to_image_room", "Track_vertical_plane", "Track_horizontal_pla
         if name == "Track_horizontal_plane":
             raise
 element("Снято 1 из 36 секторов")
+adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+adb("shell", "wm", "dismiss-keyguard")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 element("Карта ракурсов", tap=True)
 element("Снято 1 из 36 секторов")
