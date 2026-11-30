@@ -45,12 +45,13 @@ def element(labels, tap=False, scroll=False, timeout=70, file_row=False):
             last.extend(x for x in fields[:2] if x)
             matched = any(s.casefold() == label.casefold() for s in fields for label in labels)
             if file_row:
-                matched = matched or any(fields[1].casefold().startswith(label.casefold() + ",") for label in labels)
+                matched = matched or any(field.casefold().startswith(label.casefold() + ",")
+                                         for field in fields[:2] for label in labels)
             if not matched:
                 continue
             if tap:
                 target = node
-                while target is not None and target.get("clickable") != "true":
+                while not file_row and target is not None and target.get("clickable") != "true":
                     target = parents.get(target)
                 if target is None or target.get("enabled") != "true":
                     continue
