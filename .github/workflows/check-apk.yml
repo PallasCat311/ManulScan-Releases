@@ -93,3 +93,8 @@ jobs:
         run: |
           tail -45 /tmp/manul-emulator.log || true
           timeout 12 adb logcat -d -s AndroidRuntime CameraX ImageCapture | tail -100 || true
+          if [[ "$AR_CAMERA" == true ]]; then
+            adb shell getprop ro.product.model
+            adb shell dumpsys package com.google.ar.core | grep -E 'versionName|versionCode|primaryCpuAbi' | head -6
+            adb logcat -d | grep -Ei 'ARCore|libar|native.error|camera.*(error|fail)|PallasScanAR' | tail -220 || true
+          fi
