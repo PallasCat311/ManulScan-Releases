@@ -27,8 +27,9 @@ element(("Ищем ориентиры. Медленно перемещайте �
          "Добавьте света и плавно переместите телефон",
          "Двигайте телефон медленнее"), timeout=90)
 print("ARCore delivered camera frames after package upgrade", flush=True)
-adb("shell", "input", "keyevent", "KEYCODE_HOME")
-launch()
+adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+adb("shell", "wm", "dismiss-keyguard")
 element("Закрепить центр")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 element("Открыть камеру", tap=True)

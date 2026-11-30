@@ -52,12 +52,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for attempt in {1..70}; do
-            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
-            if [[ -n "$tag" && ( -z "$EXPECTED" || "$tag" == "v$EXPECTED" ) ]]; then break; fi
-            sleep 8
-          done
-          [[ -n "$tag" && ( -z "$EXPECTED" || "$tag" == "v$EXPECTED" ) ]]
+          if [[ "$AR_CAMERA" == true ]]; then
+            [[ "$EXPECTED" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && -n "$FROM" ]]
+            tag="v$EXPECTED"
+          else
+            for attempt in {1..70}; do
+              tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+              if [[ -n "$tag" && ( -z "$EXPECTED" || "$tag" == "v$EXPECTED" ) ]]; then break; fi
+              sleep 8
+            done
+            [[ -n "$tag" && ( -z "$EXPECTED" || "$tag" == "v$EXPECTED" ) ]]
+          fi
           echo "EXPECTED=${tag#v}" >> "$GITHUB_ENV"
           gh release download "$tag" --pattern '*.apk' --pattern SHA256SUMS.txt --dir current
           (cd current && sha256sum -c SHA256SUMS.txt)
