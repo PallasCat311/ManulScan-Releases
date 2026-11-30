@@ -1,0 +1,102 @@
+"""Install the previous signed APK and update it entirely through its own UI."""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+ADB = ["adb", "-s", os.environ["ANDROID_SERIAL"]]
+PACKAGE = "com.pallas.scan"
+
+
+def adb(*args, timeout=60):
+    return subprocess.check_output(ADB + list(args), timeout=timeout, text=True)
+
+
+def screen():
+    path = "/data/local/tmp/upgrade-window.xml"
+    adb("shell", "uiautomator", "dump", path, timeout=22)
+    return ET.fromstring(adb("exec-out", "cat", path))
+
+
+def element(labels, tap=False, scroll=False, timeout=70):
+    if isinstance(labels, str):
+        labels = (labels,)
+    last = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            root = screen()
+        except (ET.ParseError, subprocess.SubprocessError):
+            continue
+        last = []
+        parents = {child: parent for parent in root.iter() for child in parent}
+        for node in root.iter("node"):
+            fields = [node.get(k, "") for k in ("text", "content-desc", "resource-id", "class")]
+            last.extend(x for x in fields[:2] if x)
+            if not any(s.casefold() == label.casefold() for s in fields for label in labels):
+                continue
+            if tap:
+                target = node
+                while target is not None and target.get("clickable") != "true":
+                    target = parents.get(target)
+                if target is None or target.get("enabled") != "true":
+                    continue
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get("bounds")))
+                if x2 <= x1 or y2 <= y1:
+                    continue
+                adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+            print("Verified", labels[0], flush=True)
+            return True
+        if scroll:
+            adb("shell", "input", "swipe", "320", "1050", "320", "430", "320")
+        time.sleep(0.3)
+    raise RuntimeError(f"Missing {labels}: visible labels {last}")
+
+
+def launch():
+    adb("shell", "am", "start", "-W", "-n", PACKAGE+"/.MainActivity")
+
+
+def main():
+    old_apk, expected = sys.argv[1:]
+    print(adb("install", "-g", old_apk), flush=True)
+    adb("shell", "wm", "size", "600x1338")
+    adb("shell", "wm", "density", "230")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    # Equivalent to allowing this application as an install source on the test phone.
+    adb("shell", "appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+    launch()
+    element("Создать проект", tap=True)
+    element("android.widget.EditText", tap=True)
+    name = "Upgrade"+str(int(time.time()))
+    adb("shell", "input", "text", name)
+    element("Создать", tap=True)
+    element("Открыть камеру")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    element("Обновления", tap=True)
+    element("Проверить обновления", tap=True, scroll=True)
+    element("Скачать обновление", tap=True, scroll=True)
+    element("Установить обновление", tap=True, scroll=True, timeout=180)
+    element(("Update", "Install", "Обновить", "Установить"), tap=True)
+    deadline = time.monotonic() + 70
+    while time.monotonic() < deadline:
+        info = adb("shell", "dumpsys", "package", PACKAGE)
+        if re.search(r"versionName="+re.escape(expected)+r"\s", info):
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("PackageManager did not report the expected installed version")
+    print("System installer updated the package to", expected, flush=True)
+    adb("shell", "am", "force-stop", PACKAGE)
+    launch()
+    element(name, tap=True)
+    element("Импорт фото")
+    element("Снимки · 0")
+    print("Legacy project reopened in the new version", flush=True)
+
+
+if __name__ == "__main__":
+    main()
