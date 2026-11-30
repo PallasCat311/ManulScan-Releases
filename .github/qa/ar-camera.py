@@ -1,5 +1,7 @@
 """Upgrade a project, start an ARCore session and verify a status produced by live frames."""
+import os
 import sys
+from pathlib import Path
 
 from upgrade import adb, element, launch
 
@@ -31,8 +33,23 @@ adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
 adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
 adb("shell", "wm", "dismiss-keyguard")
 element("Закрепить центр")
+macro_dir = Path(os.environ["ANDROID_HOME"]) / "emulator/resources/macros"
+for name in ("Track_vertical_plane", "Track_horizontal_plane"):
+    trace = adb("emu", "automation", "play", str(macro_dir / name))
+    print("Emulator motion:", name, trace.strip(), flush=True)
+    try:
+        element("Закрепить центр", tap=True, timeout=32)
+        element("Сделать AR-снимок", tap=True, timeout=25)
+        break
+    except RuntimeError:
+        if name == "Track_horizontal_plane":
+            raise
+element("Снято 1 из 36 секторов")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+element("Карта ракурсов", tap=True)
+element("Снято 1 из 36 секторов")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 element("Открыть камеру", tap=True)
 element("Сделать снимок", tap=True)
-element("ARupgrade · 1 фото")
+element("ARupgrade · 2 фото")
 print("Standard camera acquired the device after leaving AR", flush=True)
