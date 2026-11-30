@@ -1,6 +1,9 @@
 """Drive the disposable Android emulator with adb and check visible UI."""
-import os, subprocess, sys, time, re
-from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import time
 from xml.etree import ElementTree as ET
 
 adb = ["adb", "-s", os.environ["ANDROID_SERIAL"]]
@@ -8,7 +11,9 @@ pkg = "com.pallas.scan"
 def run(*args, deadline=75):
     return subprocess.check_output(adb + list(args), timeout=deadline, text=True)
 def hierarchy():
-    result = run("exec-out", "uiautomator", "dump", "/dev/tty",deadline=35)
+    path = "/data/local/tmp/pallasscan-ui.xml"
+    run("shell", "uiautomator", "dump", path, deadline=35)
+    result = run("exec-out", "cat", path)
     start = result.find("<?xml")
     end = result.rfind("</hierarchy>") + len("</hierarchy>")
     if start < 0: raise ValueError(result[:400])
@@ -29,6 +34,8 @@ def visible(label, tap=False, partial=False):
                     run("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
                 print("Verified",label,flush=True)
                 return
+    print(run("shell", "dumpsys", "activity", "top")[-3000:], flush=True)
+    print(run("exec-out", "cat", "/data/local/tmp/pallasscan-ui.xml")[:14000], flush=True)
     raise RuntimeError(f"Missing UI: {label}")
 apk=sys.argv[1]
 print(run("install","-r","-g",apk,deadline=180),flush=True)
@@ -43,7 +50,7 @@ visible("Создать проект",True)
 visible("android.widget.EditText",True)
 name="TestPixel"+str(int(time.time()))
 run("shell","input","text",name)
-run("shell","input","keyevent","KEYCODE_ENTER")
+visible("Создать", True)
 visible("Открыть камеру",True)
 visible("Сделать снимок",True)
 visible("1 фото",partial=True)

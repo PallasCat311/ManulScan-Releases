@@ -23,8 +23,10 @@ jobs:
           config="$ANDROID_AVD_HOME/test-phone.avd/config.ini"
           sed -i -E '/^(hw.lcd.(width|height|density)|hw.ramSize|hw.camera.back)=/d' "$config"
           printf '%s\n' hw.lcd.width=1280 hw.lcd.height=2856 hw.lcd.density=480 hw.ramSize=3072 hw.camera.back=emulated >> "$config"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd test-phone -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back emulated >/tmp/manul-emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd test-phone -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back emulated >/tmp/manul-emulator.log 2>&1 &
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" | grep -qx 1; do sleep 3; done'
       - name: Скачать стабильный релиз и проверить SHA-256
         env:
