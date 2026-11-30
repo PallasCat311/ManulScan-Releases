@@ -33,11 +33,14 @@ jobs:
         run: |
           set -euo pipefail
           sdkbin="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$sdkbin/sdkmanager" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          api=35
+          if [[ "$AR_CAMERA" == true ]]; then api=33; fi
+          system_image="system-images;android-${api};google_apis;x86_64"
+          "$sdkbin/sdkmanager" "platform-tools" "emulator" "$system_image"
           sudo chown "$(id -un)" /dev/kvm
           export ANDROID_AVD_HOME="$RUNNER_TEMP/manul-avds"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$sdkbin/avdmanager" create avd --name test-phone --path "$ANDROID_AVD_HOME/test-phone.avd" --package "system-images;android-35;google_apis;x86_64"
+          echo no | "$sdkbin/avdmanager" create avd --name test-phone --path "$ANDROID_AVD_HOME/test-phone.avd" --package "$system_image"
           back=emulated
           if [[ "$AR_CAMERA" == true ]]; then back=virtualscene; fi
           config="$ANDROID_AVD_HOME/test-phone.avd/config.ini"
@@ -94,7 +97,8 @@ jobs:
           tail -45 /tmp/manul-emulator.log || true
           timeout 12 adb logcat -d -s AndroidRuntime CameraX ImageCapture | tail -100 || true
           if [[ "$AR_CAMERA" == true ]]; then
+            adb shell dumpsys media.camera | grep -Ei "camera id|camera device|number of camera" | head -40 || true
             adb shell getprop ro.product.model
             adb shell dumpsys package com.google.ar.core | grep -E 'versionName|versionCode|primaryCpuAbi' | head -6
-            adb logcat -d | grep -Ei 'ARCore|libar|native.error|camera.*(error|fail)|PallasScanAR' | tail -220 || true
+            adb logcat -d | grep -Ei 'ARCore|libar|native +:|getCameraCharacteristics|camera.*(error|fail)|PallasScanAR' | tail -220 || true
           fi
