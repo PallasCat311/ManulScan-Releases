@@ -2,6 +2,11 @@ name: Проверка опубликованного APK
 on:
   workflow_dispatch:
     inputs:
+      point_cloud:
+        description: Проверить обновление, просмотр цветного облака и поворот на Android
+        required: false
+        type: boolean
+        default: false
       ar_camera:
         description: Проверить переход на AR-съёмку и получение кадров в виртуальной сцене
         required: false
@@ -23,6 +28,7 @@ jobs:
     timeout-minutes: 18
     env:
       ANDROID_SERIAL: emulator-5554
+      POINT_CLOUD: ${{ inputs.point_cloud }}
       AR_CAMERA: ${{ inputs.ar_camera }}
       FROM: ${{ inputs.upgrade_from }}
       EXPECTED: ${{ inputs.expected }}
@@ -93,7 +99,10 @@ jobs:
           adb install -r -g ar-services/*.apk
       - name: Проверить приложение
         run: |
-          if [[ "$AR_CAMERA" == true ]]; then
+          if [[ "$POINT_CLOUD" == true ]]; then
+            python3 -c 'from PIL import Image' || python3 -m pip install 'Pillow==11.3.0'
+            python3 .github/qa/cloud.py previous/*.apk current/*.apk "$EXPECTED"
+          elif [[ "$AR_CAMERA" == true ]]; then
             python3 .github/qa/ar-camera.py previous/*.apk current/*.apk
           elif [[ -n "$FROM" ]]; then
             curl -sS -A 'PallasScan/0.1.0' -D - -o /dev/null "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" | grep -Ei '^(HTTP/|x-ratelimit-remaining:|x-ratelimit-reset:)' || true

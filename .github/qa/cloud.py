@@ -1,0 +1,112 @@
+"""Check the signed 0.3 -> 0.4 updater and render a known on-disk color cloud.
+The fixture is installed only on a disposable Google APIs userdebug emulator.
+"""
+import io
+import math
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from PIL import Image
+
+from upgrade import ADB, PACKAGE, AnonymousLimit, adb, element, launch
+
+previous, current, expected = sys.argv[1:]
+print(adb("install", "-g", previous), flush=True)
+adb("shell", "wm", "size", "600x1338")
+adb("shell", "wm", "density", "230")
+adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+adb("shell", "wm", "dismiss-keyguard")
+adb("shell", "appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+launch()
+element("Создать проект", tap=True)
+element("android.widget.EditText", tap=True)
+adb("shell", "input", "text", "DepthQA")
+element("Создать", tap=True)
+element("Открыть камеру")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+element("Обновления", tap=True)
+element("Проверить обновления", tap=True, scroll=True)
+try:
+    element("Скачать обновление", tap=True, scroll=True)
+    element("Установить обновление", tap=True, scroll=True, timeout=220)
+    element(("Update", "Install", "Обновить", "Установить"), tap=True)
+    element(("Done", "Готово", "Open", "Открыть"), tap=True)
+    method = "in-app"
+except AnonymousLimit:
+    print("GitHub rate limit on emulator; verifying signed replacement separately", flush=True)
+    print(adb("install", "-r", current), flush=True)
+    method = "adb"
+info = adb("shell", "dumpsys", "package", PACKAGE)
+assert re.search(r"versionName=" + re.escape(expected) + r"\s", info)
+print("Installed", expected, "via", method, flush=True)
+
+def reopen():
+    adb("shell", "am", "force-stop", PACKAGE)
+    for attempt in range(3):
+        launch()
+        try:
+            element("DepthQA", tap=True, timeout=12)
+            return
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            time.sleep(1)
+
+reopen()
+element("Снимки · 0")
+element("Съёмка с AR", tap=True)
+element("Собирать облако точек")
+element("25 см", tap=True)
+element("50 см")
+element("1 м")
+adb("shell", "am", "force-stop", PACKAGE)
+print("Legacy project and capture options verified", flush=True)
+
+# Seed a known asymmetric colored surface, equivalent to a completed depth sweep.
+points = [(x/100, y/100, .02*math.sin(x/6), 220, 32, 192)
+          for x in range(-20,21) for y in range(-10,11) if x < 3 or y < 0]
+header = ["ply", "format binary_little_endian 1.0", "comment units meters", "comment frames 7",
+          "comment voxel_m 0.004", f"element vertex {len(points)}", "property float x",
+          "property float y", "property float z", "property uchar red", "property uchar green",
+          "property uchar blue", "end_header"]
+with tempfile.TemporaryDirectory() as temp:
+    file = Path(temp, "45bc49fc-7d39-461b-ab09-00461c6d00c2.ply")
+    file.write_bytes(("\n".join(header)+"\n").encode() + b"".join(struct.pack("<fffBBB", *p) for p in points))
+    adb("root")
+    adb("wait-for-device")
+    root = "/data/user/0/" + PACKAGE + "/files/projects"
+    project, = adb("shell", "ls", "-1", root).strip().splitlines()
+    assert re.fullmatch(r"[a-f0-9-]{36}", project)
+    base = f"{root}/{project}"
+    uid = adb("shell", "stat", "-c", "%u", base).strip()
+    assert uid.isdigit()
+    adb("shell", "mkdir", "-p", base+"/clouds")
+    adb("push", str(file), base+"/clouds/"+file.name)
+    adb("shell", "chown", "-R", uid+":"+uid, base+"/clouds")
+    adb("shell", "restorecon", "-RF", base+"/clouds")
+    adb("unroot")
+    adb("wait-for-device")
+
+reopen()
+element("Облако точек", tap=True)
+element(f"Точек · {len(points)}     Кадров глубины · 7")
+element("Поделиться PLY")
+def colored_pixels():
+    raw = subprocess.check_output(ADB + ["exec-out", "screencap", "-p"], timeout=25)
+    screen = Image.open(io.BytesIO(raw)).convert("RGB")
+    pixels = screen.crop((0, screen.height//5, screen.width, screen.height*3//4)).getdata()
+    return {i for i, (r,g,b) in enumerate(pixels) if r > 165 and g < 95 and b > 140}
+
+first = colored_pixels()
+assert len(first) > 100, f"Colored cloud points missing from screen: {len(first)} pixels"
+adb("shell", "input", "swipe", "180", "600", "380", "550", "400")
+time.sleep(.8)
+rotated = colored_pixels()
+assert len(rotated) > 100 and len(first ^ rotated) > 80, "Cloud did not rotate"
+element("Сбросить вид", tap=True)
+element("Поделиться PLY", tap=True)
+print("Confirmed cloud gallery, colored GPU rendering, drag rotation, reset and PLY share action", flush=True)
