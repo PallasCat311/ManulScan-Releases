@@ -2,6 +2,11 @@ name: Проверка опубликованного APK
 on:
   workflow_dispatch:
     inputs:
+      sfm:
+        description: Проверить Linux-сервер и переключение темы на Android
+        required: false
+        type: boolean
+        default: false
       point_cloud:
         description: Проверить обновление, просмотр цветного облака и поворот на Android
         required: false
@@ -28,6 +33,7 @@ jobs:
     timeout-minutes: 18
     env:
       ANDROID_SERIAL: emulator-5554
+      SFM: ${{ inputs.sfm }}
       POINT_CLOUD: ${{ inputs.point_cloud }}
       AR_CAMERA: ${{ inputs.ar_camera }}
       FROM: ${{ inputs.upgrade_from }}
@@ -84,12 +90,26 @@ jobs:
           fi
           echo "EXPECTED=${tag#v}" >> "$GITHUB_ENV"
           gh release download "$tag" --pattern '*.apk' --pattern SHA256SUMS.txt --dir current
-          (cd current && sha256sum -c SHA256SUMS.txt)
+          (cd current && sha256sum --ignore-missing -c SHA256SUMS.txt)
           if [[ -n "$FROM" ]]; then
             [[ "$FROM" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
             gh release download "v$FROM" --pattern '*.apk' --pattern SHA256SUMS.txt --dir previous
-            (cd previous && sha256sum -c SHA256SUMS.txt)
+            (cd previous && sha256sum --ignore-missing -c SHA256SUMS.txt)
           fi
+      - name: Подготовить COLMAP, сервер релиза и фотографии замка Со
+        if: inputs.sfm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get -y install --no-install-recommends colmap python3-pil
+          gh release download "v$EXPECTED" --pattern 'PallasScan-Server-*.tar.gz' --dir current
+          (cd current && sha256sum -c SHA256SUMS.txt)
+          mkdir server-bundle
+          tar -xzf current/PallasScan-Server-*.tar.gz -C server-bundle
+          git clone -q https://github.com/openMVG/ImageDataset_SceauxCastle.git castle
+          git -C castle checkout -q fde7f5faba555e3c54700477c304488613346a19
       - name: Подготовить сервисы AR
         if: inputs.ar_camera
         env:
@@ -99,7 +119,9 @@ jobs:
           adb install -r -g ar-services/*.apk
       - name: Проверить приложение
         run: |
-          if [[ "$POINT_CLOUD" == true ]]; then
+          if [[ "$SFM" == true ]]; then
+            /usr/bin/python3 .github/qa/sfm.py previous/*.apk current/*.apk "$EXPECTED"
+          elif [[ "$POINT_CLOUD" == true ]]; then
             python3 -c 'from PIL import Image' || python3 -m pip install 'Pillow==11.3.0'
             python3 .github/qa/cloud.py previous/*.apk current/*.apk "$EXPECTED"
           elif [[ "$AR_CAMERA" == true ]]; then
