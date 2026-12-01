@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from PIL import Image
 
-from upgrade import ADB, PACKAGE, AnonymousLimit, adb, element, launch
+from upgrade import ADB, PACKAGE, AnonymousLimit, adb, element, launch, screen
 
 previous, current, expected = sys.argv[1:]
 print(adb("install", "-g", previous), flush=True)
@@ -117,7 +117,10 @@ element("Поделиться PLY", tap=True)
 print("Confirmed cloud gallery, colored GPU rendering, drag rotation, reset and PLY share action", flush=True)
 
 if tuple(map(int, expected.split("."))) >= (0, 5, 0):
+    # Wait for the sharing activity to finish opening before dismissing it.
+    element("45bc49fc-7d39-461b-ab09-00461c6d00c2.ply")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    element(f"Точек · {len(points)}     Кадров глубины · 7")
     element("Построить сетку", tap=True)
     element("Сохранить STL")
     filled = colored_pixels()
@@ -129,8 +132,11 @@ if tuple(map(int, expected.split("."))) >= (0, 5, 0):
 
     def save(extension):
         element("Сохранить " + extension.upper(), tap=True)
-        element(("Show roots", "Open navigation drawer", "Показать корневые папки"), tap=True)
-        element(("Downloads", "Загрузки"), tap=True)
+        element(("Save", "Сохранить"))
+        directories = ("Downloads", "Загрузки")
+        if not any(node.get("text") in directories for node in screen().iter("node")):
+            element(("Show roots", "Open navigation drawer", "Показать корневые папки"), tap=True)
+            element(directories, tap=True)
         element(("Save", "Сохранить"), tap=True)
         element("Сохранить STL")
         path = "/sdcard/Download/PallasScan-45bc49fc." + extension
