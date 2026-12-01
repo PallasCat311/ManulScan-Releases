@@ -63,8 +63,16 @@ print("Installed",expected,"via",method,flush=True)
 
 def home():
     adb("shell","am","force-stop",PACKAGE)
-    launch()
-    element("CastleQA")
+    for attempt in range(3):
+        launch()
+        try:
+            element("CastleQA", timeout=12)
+            return
+        except RuntimeError:
+            crashes = adb("logcat", "-d", "-b", "crash")
+            if "Process: "+PACKAGE in crashes or attempt == 2:
+                raise
+            time.sleep(2)
 
 def color(rgb):
     for _ in range(12):

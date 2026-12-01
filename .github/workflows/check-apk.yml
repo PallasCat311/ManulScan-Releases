@@ -136,6 +136,7 @@ jobs:
         if: failure()
         run: |
           tail -45 /tmp/manul-emulator.log || true
+          timeout 8 adb logcat -b crash -d -t 120 || true
           timeout 12 adb logcat -d -s AndroidRuntime CameraX ImageCapture | tail -100 || true
           if [[ "$AR_CAMERA" == true ]]; then
             adb shell dumpsys media.camera | grep -Ei "camera id|camera device|number of camera" | head -40 || true
