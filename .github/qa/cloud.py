@@ -1,4 +1,4 @@
-"""Check the signed 0.3 -> 0.4 updater and render a known on-disk color cloud.
+"""Check a signed upgrade and render a known on-disk color cloud and its surface.
 The fixture is installed only on a disposable Google APIs userdebug emulator.
 """
 import io
@@ -27,23 +27,6 @@ element("android.widget.EditText", tap=True)
 adb("shell", "input", "text", "DepthQA")
 element("Создать", tap=True)
 element("Открыть камеру")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-element("Обновления", tap=True)
-element("Проверить обновления", tap=True, scroll=True)
-try:
-    element("Скачать обновление", tap=True, scroll=True)
-    element("Установить обновление", tap=True, scroll=True, timeout=220)
-    element(("Update", "Install", "Обновить", "Установить"), tap=True)
-    element(("Done", "Готово", "Open", "Открыть"), tap=True)
-    method = "in-app"
-except AnonymousLimit:
-    print("GitHub rate limit on emulator; verifying signed replacement separately", flush=True)
-    print(adb("install", "-r", current), flush=True)
-    method = "adb"
-info = adb("shell", "dumpsys", "package", PACKAGE)
-assert re.search(r"versionName=" + re.escape(expected) + r"\s", info)
-print("Installed", expected, "via", method, flush=True)
-
 def reopen():
     adb("shell", "am", "force-stop", PACKAGE)
     for attempt in range(3):
@@ -55,16 +38,6 @@ def reopen():
             if attempt == 2:
                 raise
             time.sleep(1)
-
-reopen()
-element("Снимки · 0")
-element("Съёмка с AR", tap=True)
-element("Собирать облако точек")
-element("25 см", tap=True)
-element("50 см")
-element("1 м")
-adb("shell", "am", "force-stop", PACKAGE)
-print("Legacy project and capture options verified", flush=True)
 
 # Seed a known asymmetric colored surface, equivalent to a completed depth sweep.
 points = [(x/100, y/100, .02*math.sin(x/6), 220, 32, 192)
@@ -92,6 +65,38 @@ with tempfile.TemporaryDirectory() as temp:
     adb("wait-for-device")
 
 reopen()
+if tuple(map(int, expected.split("."))) >= (0, 5, 0):
+    element("Облако точек")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+element("Обновления", tap=True)
+element("Проверить обновления", tap=True, scroll=True)
+try:
+    element("Скачать обновление", tap=True, scroll=True)
+    element("Установить обновление", tap=True, scroll=True, timeout=220)
+    element(("Update", "Install", "Обновить", "Установить"), tap=True)
+    element(("Done", "Готово", "Open", "Открыть"), tap=True)
+    method = "in-app"
+except AnonymousLimit:
+    print("GitHub rate limit on emulator; verifying signed replacement separately", flush=True)
+    print(adb("install", "-r", current), flush=True)
+    method = "adb"
+info = adb("shell", "dumpsys", "package", PACKAGE)
+assert re.search(r"versionName=" + re.escape(expected) + r"\s", info)
+print("Installed", expected, "via", method, flush=True)
+
+
+reopen()
+element("Снимки · 0")
+element("Съёмка с AR", tap=True)
+element("Собирать облако точек")
+element("25 см", tap=True)
+element("50 см")
+element("1 м")
+adb("shell", "am", "force-stop", PACKAGE)
+print("Legacy project and capture options verified", flush=True)
+
+
+reopen()
 element("Облако точек", tap=True)
 element(f"Точек · {len(points)}     Кадров глубины · 7")
 element("Поделиться PLY")
@@ -110,3 +115,47 @@ assert len(rotated) > 100 and len(first ^ rotated) > 80, "Cloud did not rotate"
 element("Сбросить вид", tap=True)
 element("Поделиться PLY", tap=True)
 print("Confirmed cloud gallery, colored GPU rendering, drag rotation, reset and PLY share action", flush=True)
+
+if tuple(map(int, expected.split("."))) >= (0, 5, 0):
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    element("Построить сетку", tap=True)
+    element("Сохранить STL")
+    filled = colored_pixels()
+    assert len(filled) > len(first) * 1.8, (len(filled), len(first))
+    adb("shell", "input", "swipe", "180", "600", "380", "550", "400")
+    time.sleep(.8)
+    assert len(filled ^ colored_pixels()) > 300, "Surface did not rotate"
+    element("Сбросить вид", tap=True)
+
+    def save(extension):
+        element("Сохранить " + extension.upper(), tap=True)
+        element(("Show roots", "Open navigation drawer", "Показать корневые папки"), tap=True)
+        element(("Downloads", "Загрузки"), tap=True)
+        element(("Save", "Сохранить"), tap=True)
+        element("Сохранить STL")
+        path = "/sdcard/Download/PallasScan-45bc49fc." + extension
+        return subprocess.check_output(ADB + ["exec-out", "cat", path], timeout=30)
+
+    stl = save("stl")
+    ply = save("ply")
+    header, body = ply.split(b"end_header\n", 1)
+    nv = int(re.search(rb"element vertex (\d+)", header)[1])
+    nf = int(re.search(rb"element face (\d+)", header)[1])
+    assert nf > 200 and nv > 100 and len(body) == 15*nv+13*nf
+    assert len(stl) == 84+50*nf and struct.unpack_from("<I", stl, 80)[0] == nf
+    vertices = list(struct.iter_unpack("<fffBBB", body[:nv*15]))
+    assert all(v[3:] == (220,32,192) for v in vertices)
+    for i, (n, a, b, c) in enumerate(struct.iter_unpack("<Biii", body[nv*15:])):
+        assert n == 3 and all(0 <= j < nv for j in (a,b,c))
+        values = struct.unpack_from("<12fH", stl, 84+50*i)
+        assert abs(sum(k*k for k in values[:3])-1) < .001
+        for j, k in enumerate((a,b,c)):
+            for axis in range(3):
+                assert abs(vertices[k][axis]*1000-values[3+3*j+axis]) < .001
+    reopen()
+    element("Облако точек", tap=True)
+    element("Построить сетку", tap=True)
+    element(f"Треугольников · {nf}")
+    element("К точкам", tap=True)
+    element(f"Точек · {len(points)}     Кадров глубины · 7")
+    print(f"Verified persistent surface, GPU rendering, rotation, document picker and two exported files: {nv} vertices, {nf} triangles", flush=True)
