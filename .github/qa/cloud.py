@@ -1,6 +1,7 @@
 """Check a signed upgrade and render a known on-disk color cloud and its surface.
 The fixture is installed only on a disposable Google APIs userdebug emulator.
 """
+import os
 import io
 import math
 import re
@@ -68,18 +69,22 @@ reopen()
 if tuple(map(int, expected.split("."))) >= (0, 5, 0):
     element("Облако точек")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
-element("Обновления", tap=True)
-element("Проверить обновления", tap=True, scroll=True)
-try:
-    element("Скачать обновление", tap=True, scroll=True)
-    element("Установить обновление", tap=True, scroll=True, timeout=220)
-    element(("Update", "Install", "Обновить", "Установить"), tap=True)
-    element(("Done", "Готово", "Open", "Открыть"), tap=True)
-    method = "in-app"
-except AnonymousLimit:
-    print("GitHub rate limit on emulator; verifying signed replacement separately", flush=True)
+if os.getenv("CANDIDATE") == "true":
     print(adb("install", "-r", current), flush=True)
-    method = "adb"
+    method = "candidate adb"
+else:
+    element("Обновления", tap=True)
+    element("Проверить обновления", tap=True, scroll=True)
+    try:
+        element("Скачать обновление", tap=True, scroll=True)
+        element("Установить обновление", tap=True, scroll=True, timeout=220)
+        element(("Update", "Install", "Обновить", "Установить"), tap=True)
+        element(("Done", "Готово", "Open", "Открыть"), tap=True)
+        method = "in-app"
+    except AnonymousLimit:
+        print("GitHub rate limit on emulator; verifying signed replacement separately", flush=True)
+        print(adb("install", "-r", current), flush=True)
+        method = "adb"
 info = adb("shell", "dumpsys", "package", PACKAGE)
 assert re.search(r"versionName=" + re.escape(expected) + r"\s", info)
 print("Installed", expected, "via", method, flush=True)
@@ -141,6 +146,11 @@ if tuple(map(int, expected.split("."))) >= (0, 5, 0):
         element("Применить масштаб",tap=True)
         element("AB · 250 мм")
         element("Сохранить CSV",tap=True,scroll=True)
+        element(("Save","Сохранить"))
+        directories = ("Downloads", "Загрузки")
+        if not any(node.get("text") in directories for node in screen().iter("node")):
+            element(("Show roots", "Open navigation drawer", "Показать корневые папки"),tap=True)
+            element(directories,tap=True)
         element(("Save","Сохранить"),tap=True)
         element("AB · 250 мм")
         csv = subprocess.check_output(ADB + ["exec-out","cat","/sdcard/Download/PallasScan-45bc49fc.csv"],timeout=30).decode("utf-8-sig")

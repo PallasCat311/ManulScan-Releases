@@ -2,6 +2,10 @@ name: Проверка опубликованного APK
 on:
   workflow_dispatch:
     inputs:
+      candidate:
+        description: Проверить APK по тегу до публикации стабильного обновления через установку поверх предыдущей версии
+        type: boolean
+        default: false
       sfm:
         description: Проверить Linux-сервер и переключение темы на Android
         required: false
@@ -34,6 +38,7 @@ jobs:
     env:
       ANDROID_SERIAL: emulator-5554
       SFM: ${{ inputs.sfm }}
+      CANDIDATE: ${{ inputs.candidate }}
       POINT_CLOUD: ${{ inputs.point_cloud }}
       AR_CAMERA: ${{ inputs.ar_camera }}
       FROM: ${{ inputs.upgrade_from }}
@@ -77,7 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$AR_CAMERA" == true ]]; then
+          if [[ "$AR_CAMERA" == true || "$CANDIDATE" == true ]]; then
             [[ "$EXPECTED" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && -n "$FROM" ]]
             tag="v$EXPECTED"
           else
@@ -144,11 +149,11 @@ jobs:
             adb shell dumpsys package com.google.ar.core | grep -E 'versionName|versionCode|primaryCpuAbi' | head -6
             adb logcat -d | grep -Ei 'ARCore|libar|native +:|getCameraCharacteristics|camera.*(error|fail)|PallasScanAR' | tail -220 || true
           fi
-      - name: Снимок виртуальной камеры при ошибке
-        if: failure() && inputs.ar_camera
+      - name: Снимок экрана эмулятора при ошибке
+        if: failure() && (inputs.ar_camera || inputs.point_cloud)
         run: adb exec-out screencap -p > ar-screen.png
       - uses: actions/upload-artifact@v4
-        if: failure() && inputs.ar_camera
+        if: failure() && (inputs.ar_camera || inputs.point_cloud)
         with:
           name: ar-screen
           path: ar-screen.png
