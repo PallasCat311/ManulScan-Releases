@@ -130,6 +130,26 @@ if tuple(map(int, expected.split("."))) >= (0, 5, 0):
     assert len(filled ^ colored_pixels()) > 300, "Surface did not rotate"
     element("Сбросить вид", tap=True)
 
+    editor = tuple(map(int,expected.split("."))) >= (0,7,0)
+    if editor:
+        def triangles():
+            counts = [int(node.get("text").split("·")[1]) for node in screen().iter("node")
+                      if node.get("text","").startswith("Треугольников · ")]
+            assert len(counts)==1, counts
+            return counts[0]
+        original_faces = triangles()
+        element("Редактор",tap=True)
+        element("Повернуть 90°",tap=True)
+        element("Отмена",tap=True)
+        element("Упростить",tap=True,scroll=True)
+        element("Применить",tap=True)
+        element("Сохранено в проекте")
+        element("Готово",tap=True)
+        element("Сохранить STL")
+        reduced = triangles()
+        assert 0 < reduced < original_faces
+        print("Preview cancelled and simplification saved",original_faces,reduced,flush=True)
+
     def save(extension):
         element("Сохранить " + extension.upper(), tap=True)
         element(("Save", "Сохранить"))
@@ -162,6 +182,26 @@ if tuple(map(int, expected.split("."))) >= (0, 5, 0):
     element("Облако точек", tap=True)
     element("Построить сетку", tap=True)
     element(f"Треугольников · {nf}")
+    if editor:
+        assert nf == reduced
+        element("Редактор",tap=True)
+        element("Отменить",tap=True)
+        element(f"Треугольников · {original_faces}")
+        element("Повторить",tap=True)
+        element(f"Треугольников · {reduced}")
+        element("Готово",tap=True)
+        print("Confirmed edited exports and undo/redo after restarting Android app",flush=True)
     element("К точкам", tap=True)
     element(f"Точек · {len(points)}     Кадров глубины · 7")
     print(f"Verified persistent surface, GPU rendering, rotation, document picker and two exported files: {nv} vertices, {nf} triangles", flush=True)
+
+    if editor:
+        element("Редактор",tap=True)
+        element("Повернуть 90°",tap=True)
+        element("Применить",tap=True)
+        element("Сохранено в проекте")
+        element("Вернуть исходник",tap=True,scroll=True)
+        element("Отменить")
+        element("Готово",tap=True)
+        element(f"Точек · {len(points)}     Кадров глубины · 7")
+        print("Verified cloud rotation and restoring original",flush=True)
