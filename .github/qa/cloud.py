@@ -205,3 +205,39 @@ if tuple(map(int, expected.split("."))) >= (0, 5, 0):
         element("Готово",tap=True)
         element(f"Точек · {len(points)}     Кадров глубины · 7")
         print("Verified cloud rotation and restoring original",flush=True)
+
+    if tuple(map(int, expected.split("."))) >= (0, 8, 0):
+        element("Сбросить вид", tap=True)
+        element("Измерения", tap=True)
+        element("Размер X · 400 мм")
+        time.sleep(1)
+        raw = subprocess.check_output(ADB + ["exec-out", "screencap", "-p"], timeout=25)
+        image = Image.open(io.BytesIO(raw)).convert("RGB")
+        pixels = [(i % image.width, i // image.width) for i,(r,g,b) in enumerate(image.getdata())
+                  if r > 165 and g < 95 and b > 140]
+        assert len(pixels) > 100
+        # Opposite X extremes are separated even when the panel size changes.
+        for x,y in (min(pixels),max(pixels)):
+            adb("shell","input","tap",str(x),str(y))
+            time.sleep(.8)
+        element("Задать масштаб",tap=True,scroll=True)
+        element("android.widget.EditText",tap=True)
+        adb("shell","input","text","250")
+        element("Применить масштаб",tap=True)
+        element("AB · 250 мм")
+        element("Сохранить CSV",tap=True,scroll=True)
+        element(("Save","Сохранить"),tap=True)
+        element("AB · 250 мм")
+        csv = subprocess.check_output(ADB + ["exec-out","cat","/sdcard/Download/PallasScan-45bc49fc.csv"],timeout=30).decode("utf-8-sig")
+        rows = {k: (v,u) for k,v,u in (line.split(",") for line in csv.splitlines()[1:])}
+        assert abs(float(rows["AB"][0])-250)<.001 and rows["AB"][1]=="мм"
+        assert float(rows["Размер X"][0])<300 and "A.X" in rows
+        element("Готово",tap=True)
+        reopen()
+        element("Облако точек",tap=True)
+        element("Редактор",tap=True)
+        element("Отменить",tap=True)
+        element("Готово",tap=True)
+        element("Измерения",tap=True)
+        element("Размер X · 400 мм")
+        print("Verified 3D picking, calibration, CSV values and persistent undo",flush=True)
